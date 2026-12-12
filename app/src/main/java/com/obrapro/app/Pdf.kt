@@ -170,7 +170,8 @@ object Reportes {
             .seccion("Descripción del trabajo")
             .texto(e.descripcion.ifBlank { "—" })
             .seccion("Costo")
-            .fila("Materiales", rd(e.material))
+        if (e.lineas.isNotEmpty()) tablaMateriales(pdf, e.lineas)
+        pdf.fila("Materiales", rd(e.material))
             .fila("Mano de obra", rd(e.manoObra))
             .cuadroTotal("TOTAL DEL EXTRA", rd(e.total))
         when (e.estado) {
@@ -186,6 +187,30 @@ object Reportes {
         }
         if (e.fotos.isNotEmpty()) pdf.seccion("Fotos").fotos(e.fotos)
         return pdf.guardar(ctx, "Extra_${e.numero}_${o.nombre}")
+    }
+
+    fun tablaMateriales(pdf: PdfMaker, lineas: List<LineaMat>) {
+        pdf.tabla(
+            listOf("Material", "Cant.", "Unidad", "Precio", "Subtotal"),
+            lineas.map { listOf(it.nombre, fmtCant(it.cantidad), it.unidad, rd(it.precio), rd(it.subtotal)) },
+            listOf(4f, 1.2f, 1.4f, 2f, 2.2f)
+        )
+    }
+
+    fun presupuesto(ctx: Context, pr: Presupuesto): File {
+        val pdf = PdfMaker("Presupuesto No. ${pr.numero}").titulo()
+        pdf.texto("Cliente: ${pr.cliente}")
+        if (pr.direccion.isNotBlank()) pdf.texto("Lugar: ${pr.direccion}")
+        pdf.texto("Fecha: ${fechaLarga(pr.fecha)}")
+        if (pr.descripcion.isNotBlank()) pdf.seccion("Trabajo a realizar").texto(pr.descripcion)
+        pdf.seccion("Costo")
+        if (pr.mostrarDetalle && pr.lineas.isNotEmpty()) tablaMateriales(pdf, pr.lineas)
+        pdf.fila("Materiales", rd(pr.materiales))
+            .fila("Mano de obra", rd(pr.manoObra))
+        if (pr.imprevistosPct > 0) pdf.fila("Imprevistos (${fmtCant(pr.imprevistosPct)} %)", rd(pr.imprevistos))
+        pdf.cuadroTotal("TOTAL", rd(pr.total))
+        pdf.nota("Precios de materiales válidos por 15 días. Pueden variar si suben los precios en las ferreterías.")
+        return pdf.guardar(ctx, "Presupuesto_${pr.numero}_${pr.cliente}")
     }
 
     fun diario(ctx: Context, o: Obra, b: Bitacora): File {
@@ -232,5 +257,7 @@ object Reportes {
 }
 
 data class FilaPago(val t: Trabajador, val dias: Double, val bruto: Double, val vales: Double, val neto: Double)
+
+fun fmtCant(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else "%.2f".format(d).trimEnd('0').trimEnd('.', ',')
 
 fun fmtDias(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()

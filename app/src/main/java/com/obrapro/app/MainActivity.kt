@@ -45,6 +45,7 @@ sealed class P {
     data class VerExtra(val id: String) : P()
     data class NuevoDiario(val obraId: String) : P()
     data class EditarTrabajador(val id: String?) : P()
+    data class EditarPresupuesto(val id: String?) : P()
 }
 
 class MainActivity : ComponentActivity() {
@@ -70,17 +71,19 @@ fun App() {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         0 -> PantallaObras(ir)
-                        1 -> PantallaCuadrilla(ir)
+                        1 -> PantallaPresupuestos(ir)
+                        2 -> PantallaPrecios()
+                        3 -> PantallaCuadrilla(ir)
                         else -> PantallaAjustes()
                     }
                 }
                 NavigationBar(containerColor = Color.White) {
-                    listOf("🏗️" to "Obras", "👷" to "Cuadrilla", "⚙️" to "Ajustes").forEachIndexed { i, (ic, label) ->
+                    listOf("🏗️" to "Obras", "🧾" to "Presup.", "📦" to "Precios", "👷" to "Cuadrilla", "⚙️" to "Ajustes").forEachIndexed { i, (ic, label) ->
                         NavigationBarItem(
                             selected = tab == i,
                             onClick = { tab = i },
                             icon = { Text(ic, fontSize = 22.sp) },
-                            label = { Text(label, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
+                            label = { Text(label, fontSize = 11.sp, maxLines = 1, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
                         )
                     }
                 }
@@ -91,6 +94,7 @@ fun App() {
             is P.VerExtra -> PantallaVerExtra(p.id, atras)
             is P.NuevoDiario -> PantallaNuevoDiario(p.obraId, atras)
             is P.EditarTrabajador -> PantallaEditarTrabajador(p.id, atras)
+            is P.EditarPresupuesto -> PantallaEditarPresupuesto(p.id, atras, reemplazar)
         }
     }
 }

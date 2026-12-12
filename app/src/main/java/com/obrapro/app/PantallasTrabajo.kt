@@ -189,25 +189,47 @@ fun PantallaNuevoExtra(obraId: String, atras: () -> Unit, reemplazar: (P) -> Uni
     var mat by remember { mutableStateOf("") }
     var mo by remember { mutableStateOf("") }
     var fotos by remember { mutableStateOf(listOf<String>()) }
+    var lineas by remember { mutableStateOf(listOf<LineaMat>()) }
+    var usarLista by remember { mutableStateOf(false) }
+    var pedir by remember { mutableStateOf(false) }
+    var cargar by remember { mutableStateOf(false) }
+    val materialTotal = if (usarLista) lineas.sumOf { it.subtotal } else parseMonto(mat)
     Column(Modifier.fillMaxSize()) {
         Barra("Nuevo extra", o.nombre, onBack = atras)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             CampoTexto("¿Qué pidió el cliente?", desc, { desc = it }, voz = true, lineas = 3)
             Text("Ej.: \"Abrir otra ventana de 1.20 x 1.00 en la habitación principal\"", color = Gris, fontSize = 13.sp)
             EditorFotos(fotos) { fotos = it }
-            CampoMonto("Costo de materiales", mat, { mat = it })
+            if (usarLista) {
+                Titulo("🧱 Materiales")
+                EditorLineas(lineas) { lineas = it }
+                if (lineas.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    BotonSecundario("🛒 Pedir precios a una ferretería") { pedir = true }
+                    Spacer(Modifier.height(6.dp))
+                    BotonSecundario("💲 Poner los precios que me dio") { cargar = true }
+                }
+            } else {
+                CampoMonto("Costo de materiales", mat, { mat = it })
+                TextButton(onClick = { usarLista = true }) { Text("🧱 Calcular materiales con mi lista de precios") }
+            }
             CampoMonto("Mano de obra", mo, { mo = it })
-            Tarjeta { FilaDato("Total del extra", rd(parseMonto(mat) + parseMonto(mo)), negrita = true) }
+            Tarjeta { FilaDato("Total del extra", rd(materialTotal + parseMonto(mo)), negrita = true) }
             Spacer(Modifier.height(12.dp))
             BotonGrande("Guardar extra", color = Ambar) {
                 if (desc.isBlank()) { Toast.makeText(ctx, "Describe el trabajo extra", Toast.LENGTH_SHORT).show(); return@BotonGrande }
                 val numero = (Repo.datos.extras.filter { it.obraId == obraId }.maxOfOrNull { it.numero } ?: 0) + 1
-                val e = Extra(obraId = obraId, numero = numero, descripcion = desc.trim(), material = parseMonto(mat), manoObra = parseMonto(mo), fotos = fotos)
+                val e = Extra(
+                    obraId = obraId, numero = numero, descripcion = desc.trim(), material = materialTotal,
+                    manoObra = parseMonto(mo), fotos = fotos, lineas = if (usarLista) lineas else emptyList()
+                )
                 Repo.update { d -> d.copy(extras = d.extras + e) }
                 reemplazar(P.VerExtra(e.id))
             }
         }
     }
+    if (pedir) DialogoPedirCotizacion(lineas) { pedir = false }
+    if (cargar) DialogoCargarCotizacion(lineas, onClose = { cargar = false }) { lineas = it; cargar = false }
 }
 
 @Composable
@@ -233,6 +255,9 @@ fun PantallaVerExtra(id: String, atras: () -> Unit) {
                     EtiquetaEstado(e.estado)
                 }
                 Text(e.descripcion, fontSize = 17.sp, color = Oscuro, modifier = Modifier.padding(vertical = 8.dp))
+                e.lineas.forEach { l ->
+                    Text("• ${fmtCant(l.cantidad)} ${l.unidad} ${l.nombre} × ${rd(l.precio)} = ${rd(l.subtotal)}", fontSize = 13.sp, color = Gris)
+                }
                 FilaDato("Materiales", rd(e.material))
                 FilaDato("Mano de obra", rd(e.manoObra))
                 FilaDato("Total", rd(e.total), negrita = true)

@@ -74,6 +74,82 @@ object EstadoExtra {
     const val RECHAZADO = "rechazado"
 }
 
+/** Precio de un material en una ferretería en una fecha. */
+data class PrecioMat(
+    val ferreteria: String = "",
+    val precio: Double = 0.0,
+    val fecha: Long = System.currentTimeMillis()
+)
+
+data class Material(
+    val id: String = nuevoId(),
+    val nombre: String = "",
+    val unidad: String = "unidad",
+    val categoria: String = "Otros",
+    val precios: List<PrecioMat> = emptyList()
+) {
+    /** El precio más reciente que registró el maestro. */
+    val actual: PrecioMat? get() = precios.maxByOrNull { it.fecha }
+    /** El último precio de cada ferretería. */
+    val porFerreteria: List<PrecioMat>
+        get() = precios.groupBy { it.ferreteria }.mapNotNull { (_, l) -> l.maxByOrNull { it.fecha } }.sortedBy { it.precio }
+    val masBarato: PrecioMat? get() = porFerreteria.firstOrNull()
+    /** Cambio en % entre el precio actual y el anterior de la misma ferretería. */
+    val cambio: Double?
+        get() {
+            val a = actual ?: return null
+            val ant = precios.filter { it.ferreteria == a.ferreteria && it.fecha < a.fecha }.maxByOrNull { it.fecha } ?: return null
+            if (ant.precio <= 0) return null
+            return (a.precio - ant.precio) / ant.precio * 100
+        }
+    val diasSinActualizar: Int?
+        get() = actual?.let { ((System.currentTimeMillis() - it.fecha) / 86_400_000L).toInt() }
+}
+
+data class Ferreteria(
+    val id: String = nuevoId(),
+    val nombre: String = "",
+    val telefono: String = ""
+)
+
+/** Una línea de materiales con el precio "congelado" al momento de presupuestar. */
+data class LineaMat(
+    val materialId: String = "",
+    val nombre: String = "",
+    val unidad: String = "",
+    val cantidad: Double = 0.0,
+    val precio: Double = 0.0
+) {
+    val subtotal: Double get() = cantidad * precio
+}
+
+object EstadoPresupuesto {
+    const val BORRADOR = "borrador"
+    const val ENVIADO = "enviado"
+    const val ACEPTADO = "aceptado"
+    const val RECHAZADO = "rechazado"
+}
+
+data class Presupuesto(
+    val id: String = nuevoId(),
+    val numero: Int = 0,
+    val fecha: Long = System.currentTimeMillis(),
+    val cliente: String = "",
+    val telefono: String = "",
+    val direccion: String = "",
+    val descripcion: String = "",
+    val lineas: List<LineaMat> = emptyList(),
+    val manoObra: Double = 0.0,
+    val imprevistosPct: Double = 5.0,
+    val mostrarDetalle: Boolean = true,
+    val estado: String = EstadoPresupuesto.BORRADOR,
+    val obraId: String = ""
+) {
+    val materiales: Double get() = lineas.sumOf { it.subtotal }
+    val imprevistos: Double get() = (materiales + manoObra) * imprevistosPct / 100
+    val total: Double get() = materiales + manoObra + imprevistos
+}
+
 data class Extra(
     val id: String = nuevoId(),
     val obraId: String = "",
@@ -83,6 +159,7 @@ data class Extra(
     val material: Double = 0.0,
     val manoObra: Double = 0.0,
     val fotos: List<String> = emptyList(),
+    val lineas: List<LineaMat> = emptyList(),
     val estado: String = EstadoExtra.PENDIENTE,
     val firma: String? = null,
     val aprobadoPor: String = "",
@@ -121,8 +198,13 @@ data class Datos(
     val pagos: List<Pago> = emptyList(),
     val extras: List<Extra> = emptyList(),
     val bitacoras: List<Bitacora> = emptyList(),
-    val abonos: List<Abono> = emptyList()
+    val abonos: List<Abono> = emptyList(),
+    val materiales: List<Material> = emptyList(),
+    val ferreterias: List<Ferreteria> = emptyList(),
+    val presupuestos: List<Presupuesto> = emptyList(),
+    val catalogoListo: Boolean = false
 ) {
+    fun material(id: String) = materiales.firstOrNull { it.id == id }
     fun extrasDe(obraId: String) = extras.filter { it.obraId == obraId }.sortedByDescending { it.fecha }
     fun bitacoraDe(obraId: String) = bitacoras.filter { it.obraId == obraId }.sortedByDescending { it.fecha }
     fun abonosDe(obraId: String) = abonos.filter { it.obraId == obraId }.sortedByDescending { it.fecha }
@@ -132,6 +214,40 @@ data class Datos(
     fun pendiente(o: Obra) = totalObra(o) - cobrado(o.id)
     fun avance(obraId: String) = bitacoraDe(obraId).firstOrNull()?.avance ?: 0
     fun trabajador(id: String) = trabajadores.firstOrNull { it.id == id }
+}
+
+/** Catálogo común de materiales de construcción en RD (sin precios: el maestro pone los suyos). */
+object Catalogo {
+    val categorias = listOf("Cemento y agregados", "Bloques", "Acero", "Madera", "Techo", "Plomería", "Terminación", "Otros")
+
+    fun inicial(): List<Material> = listOf(
+        Material(nombre = "Cemento gris", unidad = "funda", categoria = "Cemento y agregados"),
+        Material(nombre = "Cemento blanco", unidad = "funda", categoria = "Cemento y agregados"),
+        Material(nombre = "Cal", unidad = "funda", categoria = "Cemento y agregados"),
+        Material(nombre = "Arena lavada", unidad = "m³", categoria = "Cemento y agregados"),
+        Material(nombre = "Arena de pañete", unidad = "m³", categoria = "Cemento y agregados"),
+        Material(nombre = "Grava", unidad = "m³", categoria = "Cemento y agregados"),
+        Material(nombre = "Hormigón premezclado", unidad = "m³", categoria = "Cemento y agregados"),
+        Material(nombre = "Bloque de 4\"", unidad = "unidad", categoria = "Bloques"),
+        Material(nombre = "Bloque de 6\"", unidad = "unidad", categoria = "Bloques"),
+        Material(nombre = "Bloque de 8\"", unidad = "unidad", categoria = "Bloques"),
+        Material(nombre = "Varilla 3/8\" (20')", unidad = "unidad", categoria = "Acero"),
+        Material(nombre = "Varilla 1/2\" (20')", unidad = "unidad", categoria = "Acero"),
+        Material(nombre = "Varilla 3/4\" (20')", unidad = "unidad", categoria = "Acero"),
+        Material(nombre = "Alambre dulce", unidad = "libra", categoria = "Acero"),
+        Material(nombre = "Clavos", unidad = "libra", categoria = "Madera"),
+        Material(nombre = "Madera pino 1x10", unidad = "pie", categoria = "Madera"),
+        Material(nombre = "Madera pino 2x4", unidad = "pie", categoria = "Madera"),
+        Material(nombre = "Plywood", unidad = "plancha", categoria = "Madera"),
+        Material(nombre = "Plancha de zinc", unidad = "unidad", categoria = "Techo"),
+        Material(nombre = "Impermeabilizante", unidad = "cubeta", categoria = "Techo"),
+        Material(nombre = "Tubo PVC 4\" (drenaje)", unidad = "tubo", categoria = "Plomería"),
+        Material(nombre = "Tubo PVC 1/2\" (agua)", unidad = "tubo", categoria = "Plomería"),
+        Material(nombre = "Cerámica de piso", unidad = "m²", categoria = "Terminación"),
+        Material(nombre = "Pegamento de cerámica", unidad = "funda", categoria = "Terminación"),
+        Material(nombre = "Pintura acrílica", unidad = "galón", categoria = "Terminación"),
+        Material(nombre = "Pintura acrílica", unidad = "cubeta", categoria = "Terminación")
+    )
 }
 
 fun nuevoId(): String = UUID.randomUUID().toString().take(12)
@@ -158,6 +274,9 @@ object Repo {
                 file.copyTo(File(ctx.filesDir, "datos_danado_${System.currentTimeMillis()}.json"), overwrite = true)
                 Datos()
             }
+        }
+        if (!datos.catalogoListo) {
+            update { it.copy(materiales = it.materiales + Catalogo.inicial(), catalogoListo = true) }
         }
     }
 

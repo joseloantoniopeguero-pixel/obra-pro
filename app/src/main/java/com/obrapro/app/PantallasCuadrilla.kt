@@ -277,7 +277,7 @@ fun PantallaAjustes() {
             BotonSecundario("📥 Restaurar una copia") { abrir.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
 
             Titulo("Acerca de")
-            Text("Obra Pro 1.0 · Hecha para maestros constructores de República Dominicana 🇩🇴", color = Gris, fontSize = 13.sp)
+            Text("Obra Pro 1.1 · Hecha para maestros constructores de República Dominicana 🇩🇴", color = Gris, fontSize = 13.sp)
         }
     }
     restaurar?.let { uri ->
